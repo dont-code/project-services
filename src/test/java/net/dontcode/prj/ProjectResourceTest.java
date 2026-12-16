@@ -163,6 +163,58 @@ public class ProjectResourceTest{
     }
 
     @Test
+    public void testActivateVersion () {
+
+        removeProjects();
+        given().contentType(ContentType.JSON).accept(ContentType.JSON).body("{" +
+                "\"name\":\"PrjActivate\"," +
+                "\"creation\":\"2021-10-01\"" +
+                "}").when().post().then().statusCode(HttpStatus.SC_OK);
+
+        Document created = given().accept(ContentType.JSON).when().get("/{prjName}","PrjActivate").then()
+                .statusCode(HttpStatus.SC_OK).and().extract().as(Document.class);
+
+        given().contentType(ContentType.JSON).accept(ContentType.JSON).body("{" +
+                "\"_id\":\""+created.getString("_id")+"\","+
+                "\"name\":\"PrjActivateRenamed\"," +
+                "\"creation\":\"2021-10-02\"" +
+                "}").when().put("/{prjName}","PrjActivate").then().statusCode(HttpStatus.SC_OK)
+                .body("version", Matchers.is(2));
+
+        // Activate version 1 (which had the original name).
+        given().accept(ContentType.JSON).when().put("/{prjName}/versions/{version}/activate", "PrjActivateRenamed", 1)
+                .then().statusCode(HttpStatus.SC_OK)
+                .body("version", Matchers.is(1))
+                .body("active", Matchers.is(true))
+                .body("name", Matchers.is("PrjActivate"))
+                .body("_id", Matchers.equalTo(created.getString("_id")))
+                .body("projectId", Matchers.equalTo(created.getString("projectId")));
+
+        // The activated version is now the one returned by default (under its own name).
+        given().accept(ContentType.JSON).when().get("/{prjName}","PrjActivate").then().statusCode(HttpStatus.SC_OK)
+                .body("version", Matchers.is(1))
+                .body("active", Matchers.is(true));
+        given().accept(ContentType.JSON).when().get("/{prjName}","PrjActivateRenamed").then().statusCode(HttpStatus.SC_NOT_FOUND);
+
+        // Version list reflects the new active flag.
+        given().accept(ContentType.JSON).when().get("/{prjName}/versions","PrjActivate").then()
+                .statusCode(HttpStatus.SC_OK)
+                .body("size()", Matchers.is(2))
+                .body("version", Matchers.contains(2, 1))
+                .body("active", Matchers.contains(false, true));
+
+        // Activating a non-existing version returns 404 and does not change state.
+        given().accept(ContentType.JSON).when().put("/{prjName}/versions/{version}/activate", "PrjActivate", 99)
+                .then().statusCode(HttpStatus.SC_NOT_FOUND);
+        given().accept(ContentType.JSON).when().get("/{prjName}","PrjActivate").then().statusCode(HttpStatus.SC_OK)
+                .body("version", Matchers.is(1));
+
+        // Unknown project -> 404.
+        given().accept(ContentType.JSON).when().put("/{prjName}/versions/{version}/activate", "NoSuchProject", 1)
+                .then().statusCode(HttpStatus.SC_NOT_FOUND);
+    }
+
+    @Test
     public void testLegacyProjectWithoutVersionFieldsIsActive () {
 
         removeProjects();

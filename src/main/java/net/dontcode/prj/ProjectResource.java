@@ -47,6 +47,14 @@ public class ProjectResource {
     }
 
     @PUT
+    @Path("/{projectName}/versions/{version}/activate")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Blocking
+    public Uni<Response> activateProjectVersion (String projectName, int version, @HeaderParam("DbName") String dbName) {
+        return projectService.activateVersion(projectName, version, dbName);
+    }
+
+    @PUT
     @Path("/{projectName}")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)

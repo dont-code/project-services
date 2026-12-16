@@ -17,6 +17,7 @@ Projects are versioned: each version is stored as its own document and all versi
 - `GET /project` – active version of every project
 - `GET /project/{projectName}` – active version of this project
 - `GET /project/{projectName}/versions` – every version of this project, newest first
+- `PUT /project/{projectName}/versions/{version}/activate` – make an existing version the active one (previous active version is deactivated)
 - `POST /project` – create a project (version 1, active)
 - `PUT /project/{projectName}` – create a new active version from the posted document; previous versions are kept but deactivated
 - `DELETE /project/{projectName}` – delete the project and all its versions

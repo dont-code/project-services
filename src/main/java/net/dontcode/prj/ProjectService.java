@@ -146,6 +146,43 @@ public class ProjectService {
         });
     }
 
+    /**
+     * Makes an existing version of the project the active one.
+     */
+    public Uni<Response> activateVersion(String projectName, int version, String dbName) {
+        ReactiveMongoCollection<Document> projects = getProjects(dbName);
+        return findCurrentDocument(projects, projectName, null).chain(current -> {
+            if (current == null) {
+                return Uni.createFrom().item(Response.status(Response.Status.NOT_FOUND).build());
+            }
+            String projectId = current.getString(FIELD_PROJECT_ID);
+            if (projectId == null) {
+                // Legacy project: only version 1 exists.
+                if (version != 1) {
+                    return Uni.createFrom().item(Response.status(Response.Status.NOT_FOUND).build());
+                }
+                normalize(current);
+                changeIdToString(current);
+                return Uni.createFrom().item(Response.ok(current).build());
+            }
+            Document versionFilter = new Document(FIELD_PROJECT_ID, projectId).append(FIELD_VERSION, version);
+            return projects.find(versionFilter).toUni().chain(target -> {
+                if (target == null) {
+                    return Uni.createFrom().item(Response.status(Response.Status.NOT_FOUND).build());
+                }
+                Document deactivate = new Document("$set", new Document(FIELD_ACTIVE, false));
+                Document activate = new Document("$set", new Document(FIELD_ACTIVE, true));
+                return projects.updateMany(new Document(FIELD_PROJECT_ID, projectId), deactivate)
+                        .chain(() -> projects.updateOne(versionFilter, activate))
+                        .chain(() -> projects.find(versionFilter).toUni().map(activated -> {
+                            normalize(activated);
+                            changeIdToString(activated);
+                            return Response.ok(activated).build();
+                        }));
+            });
+        });
+    }
+
     public Uni<Response> insertProject(Document body,String dbName) {
         body.remove(FIELD_ID);
         body.put(FIELD_PROJECT_ID, new ObjectId().toHexString());
