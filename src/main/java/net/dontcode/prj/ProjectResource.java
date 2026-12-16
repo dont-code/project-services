@@ -38,6 +38,14 @@ public class ProjectResource {
         return projectService.getProject(projectName, dbName);
     }
 
+    @GET
+    @Path("/{projectName}/versions")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Blocking
+    public Uni<Response> listProjectVersions (String projectName, @HeaderParam("DbName") String dbName) {
+        return projectService.listVersions(projectName, dbName);
+    }
+
     @PUT
     @Path("/{projectName}")
     @Consumes(MediaType.APPLICATION_JSON)
