@@ -10,6 +10,18 @@ These services are developed in [Quarkus](https://quarkus.io) and uses a [Mongo]
 ## How is it working ?
 Project services are just Rest Services using Quarkus RestEasy Reactive and Mongo Reactive
 
+## API
+
+Projects are versioned: each version is stored as its own document and all versions of a project share a stable `projectId`. Exactly one version is active, and the default endpoints return it. Documents created before versioning have no version fields and are treated as the active version 1.
+
+- `GET /project` – active version of every project
+- `GET /project/{projectName}` – active version of this project
+- `GET /project/{projectName}/versions` – every version of this project, newest first
+- `PUT /project/{projectName}/versions/{version}/activate` – make an existing version the active one (previous active version is deactivated)
+- `POST /project` – create a project (version 1, active)
+- `PUT /project/{projectName}` – create a new active version from the posted document; previous versions are kept but deactivated
+- `DELETE /project/{projectName}` – delete the project and all its versions
+
 ## How to build it ?
 This project is a standard maven project:
 
