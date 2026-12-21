@@ -31,11 +31,13 @@ public class RepositoryResourceTest {
         removeRepositories();
 
         Document repo = given().contentType(ContentType.JSON).accept(ContentType.JSON).body("" +
-                "{\"name\":\"Default Repository\",\"description\":\"config\"," +
+                "{\"$schema\":\"https://dont-code.net/schemas/v1/repository-schema.json\"," +
+                "\"name\":\"Default Repository\",\"description\":\"config\"," +
                 "\"projectApiUrl\":\"../../api/project\",\"plugins\":[{\"id\":\"Web\",\"display-name\":\"Web plugin\"}]}")
                 .when().put("/default").then().statusCode(HttpStatus.SC_OK)
                 .body("name", Matchers.is("Default Repository"))
                 .body("plugins[0].id", Matchers.is("Web"))
+                .body("plugins[0].'display-name'", Matchers.is("Web plugin"))
                 .and().extract().as(Document.class);
         Assertions.assertNotNull(repo.get("_id"));
 
@@ -63,6 +65,10 @@ public class RepositoryResourceTest {
         given().accept(ContentType.JSON).when().get("/unknown").then().statusCode(HttpStatus.SC_NOT_FOUND);
         given().contentType(ContentType.JSON).accept(ContentType.JSON)
                 .body("{\"id\":\"Web\"}").when().post("/default/plugins").then().statusCode(HttpStatus.SC_CONFLICT);
+        given().contentType(ContentType.JSON).accept(ContentType.JSON)
+                .body("{\"display-name\":\"Missing\"}")
+                .when().put("/default/plugins/Missing").then().statusCode(HttpStatus.SC_NOT_FOUND);
+        given().accept(ContentType.JSON).when().delete("/default/plugins/Missing").then().statusCode(HttpStatus.SC_NOT_FOUND);
 
         // Delete repository
         given().accept(ContentType.JSON).when().delete("/default").then().statusCode(HttpStatus.SC_OK);

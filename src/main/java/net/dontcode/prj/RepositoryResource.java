@@ -8,7 +8,8 @@ import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.bson.Document;
+import net.dontcode.core.repository.DontCodePluginModel;
+import net.dontcode.core.repository.DontCodeRepositoryModel;
 
 @Path("/repository")
 @ApplicationScoped
@@ -20,7 +21,7 @@ public class RepositoryResource {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Multi<Document> listRepositories(@HeaderParam("DbName") String dbName) {
+    public Multi<DontCodeRepositoryModel> listRepositories(@HeaderParam("DbName") String dbName) {
         return repositoryService.listRepositories(dbName);
     }
 
@@ -36,7 +37,7 @@ public class RepositoryResource {
     @Path("/{repositoryName}")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Uni<Response> upsertRepository(String repositoryName, @HeaderParam("DbName") String dbName, Document body) {
+    public Uni<Response> upsertRepository(String repositoryName, @HeaderParam("DbName") String dbName, DontCodeRepositoryModel body) {
         return repositoryService.upsertRepository(repositoryName, body, dbName);
     }
 
@@ -51,7 +52,7 @@ public class RepositoryResource {
     @Path("/{repositoryName}/plugins")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Uni<Response> addPlugin(String repositoryName, @HeaderParam("DbName") String dbName, Document plugin) {
+    public Uni<Response> addPlugin(String repositoryName, @HeaderParam("DbName") String dbName, DontCodePluginModel plugin) {
         return repositoryService.addPlugin(repositoryName, plugin, dbName);
     }
 
@@ -59,7 +60,7 @@ public class RepositoryResource {
     @Path("/{repositoryName}/plugins/{pluginId}")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Uni<Response> updatePlugin(String repositoryName, String pluginId, @HeaderParam("DbName") String dbName, Document plugin) {
+    public Uni<Response> updatePlugin(String repositoryName, String pluginId, @HeaderParam("DbName") String dbName, DontCodePluginModel plugin) {
         return repositoryService.updatePlugin(repositoryName, pluginId, plugin, dbName);
     }
 

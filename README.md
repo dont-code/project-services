@@ -24,7 +24,7 @@ Projects are versioned: each version is stored as its own document and all versi
 
 ## Repository configuration API
 
-Repository configurations (the same documents as `assets/config/*.json` in the host app) can also be stored in Mongo, one document per repository name:
+Repository configurations (the same documents as `assets/config/*.json` in the host app) can also be stored in Mongo, one document per repository name. The shared Java beans are defined in `core/java` under `net.dontcode.core.repository`: `DontCodeRepositoryModel`, `DontCodePluginModel` and `DontCodePluginInfoModel`.
 
 - `GET /repository` – list repository configurations
 - `GET /repository/{repositoryName}` – get one repository configuration (`404` when absent)

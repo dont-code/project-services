@@ -1,9 +1,8 @@
 package net.dontcode.prj;
 
-import com.mongodb.client.model.Filters;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mongodb.client.model.FindOneAndReplaceOptions;
 import com.mongodb.client.model.ReturnDocument;
-import com.mongodb.client.model.Updates;
 import io.quarkus.mongodb.MongoClientName;
 import io.quarkus.mongodb.reactive.ReactiveMongoClient;
 import io.quarkus.mongodb.reactive.ReactiveMongoCollection;
@@ -13,203 +12,190 @@ import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.core.Response;
+import net.dontcode.core.repository.DontCodePluginModel;
+import net.dontcode.core.repository.DontCodeRepositoryModel;
 import org.bson.Document;
-import org.bson.conversions.Bson;
 import org.bson.types.ObjectId;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
-import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 @ApplicationScoped
 public class RepositoryService {
-    private static Logger log = LoggerFactory.getLogger(RepositoryService.class);
-
-    static final String FIELD_ID = "_id";
-    static final String FIELD_NAME = "name";
-    static final String FIELD_REPOSITORY_NAME = "repositoryName";
-    static final String FIELD_PLUGINS = "plugins";
-    static final String FIELD_PLUGIN_ID = "id";
+    private static final String FIELD_ID = DontCodeRepositoryModel.FIELD_ID;
+    private static final String FIELD_REPOSITORY_NAME = DontCodeRepositoryModel.FIELD_REPOSITORY_NAME;
+    private static final String FIELD_SCHEMA = DontCodeRepositoryModel.FIELD_SCHEMA;
 
     @Inject
     @MongoClientName("projects")
     ReactiveMongoClient mongoClient;
 
+    @Inject
+    ObjectMapper objectMapper;
+
     @ConfigProperty(name = "projects-database-name")
     String projectDbName;
 
-    public Multi<Document> listRepositories(String dbName) {
-        return getRepositories(dbName).find().map(this::toJson);
+    public Multi<DontCodeRepositoryModel> listRepositories(String dbName) {
+        return getRepositories(dbName).find().map(this::toModel);
     }
 
     public Uni<Response> getRepository(String name, String dbName) {
-        return getRepositories(dbName).find(new Document(FIELD_REPOSITORY_NAME, name)).toUni().map(document -> {
+        return getRepositories(dbName).find(byName(name)).toUni().map(document -> {
             if (document == null) {
                 return Response.status(Response.Status.NOT_FOUND).build();
             }
-            return Response.ok(toJson(document)).build();
+            return Response.ok(toModel(document)).build();
         });
     }
 
-    public Uni<Response> upsertRepository(String name, Document body, String dbName) {
-        Document content = new Document(body);
-        content.remove(FIELD_ID);
-        if (content.getString(FIELD_NAME) == null) content.put(FIELD_NAME, name);
-        content.put(FIELD_REPOSITORY_NAME, name);
-        normalizePlugins(content);
-        FindOneAndReplaceOptions options = new FindOneAndReplaceOptions().upsert(true).returnDocument(ReturnDocument.AFTER);
-        return getRepositories(dbName).findOneAndReplace(new Document(FIELD_REPOSITORY_NAME, name), content, options)
-                .chain(result -> {
-                    // findOneAndReplace with upsert may return null when it inserted; re-read to be safe
-                    if (result != null) {
-                        return Uni.createFrom().item(Response.ok(toJson(result)).build());
-                    }
-                    return getRepositories(dbName).find(new Document(FIELD_REPOSITORY_NAME, name)).toUni()
-                            .map(doc -> Response.ok(toJson(doc)).build());
-                });
+    public Uni<Response> upsertRepository(String name, DontCodeRepositoryModel config, String dbName) {
+        return saveRepository(name, config.forRepository(name), getRepositories(dbName), true);
     }
 
     public Uni<Response> deleteRepository(String name, String dbName) {
-        return getRepositories(dbName).findOneAndDelete(new Document(FIELD_REPOSITORY_NAME, name)).map(document -> {
+        return getRepositories(dbName).findOneAndDelete(byName(name)).map(document -> {
             if (document == null) {
                 return Response.status(Response.Status.NOT_FOUND).build();
             }
-            return Response.ok(toJson(document)).build();
+            return Response.ok(toModel(document)).build();
         });
     }
 
-    public Uni<Response> addPlugin(String name, Document plugin, String dbName) {
-        String pluginId = pluginId(plugin);
-        if (pluginId == null || pluginId.isBlank()) {
-            return Uni.createFrom().item(Response.status(Response.Status.BAD_REQUEST).entity("Plugin id is required").build());
+    public Uni<Response> addPlugin(String name, DontCodePluginModel plugin, String dbName) {
+        if (plugin == null || plugin.id() == null || plugin.id().isBlank()) {
+            return Uni.createFrom().item(Response.status(Response.Status.BAD_REQUEST)
+                    .entity("Plugin id is required").build());
         }
-        ReactiveMongoCollection<Document> repos = getRepositories(dbName);
-        return repos.find(new Document(FIELD_REPOSITORY_NAME, name)).toUni().chain(repo -> {
-            if (repo == null) {
+        ReactiveMongoCollection<Document> repositories = getRepositories(dbName);
+        return repositories.find(byName(name)).toUni().chain(document -> {
+            if (document == null) {
                 return Uni.createFrom().item(Response.status(Response.Status.NOT_FOUND).build());
             }
-            List<Document> plugins = pluginsOf(repo);
-            boolean exists = plugins.stream().anyMatch(p -> pluginId.equals(pluginId(p)));
-            if (exists) {
-                return Uni.createFrom().item(Response.status(Response.Status.CONFLICT).entity("Plugin already exists: " + pluginId).build());
+            DontCodeRepositoryModel updated;
+            try {
+                updated = toModel(document).addPlugin(plugin);
+            } catch (IllegalStateException e) {
+                return Uni.createFrom().item(Response.status(Response.Status.CONFLICT)
+                        .entity(e.getMessage()).build());
             }
-            plugins.add(new Document(plugin));
-            Bson update = Updates.set(FIELD_PLUGINS, plugins);
-            return repos.findOneAndUpdate(new Document(FIELD_REPOSITORY_NAME, name), update,
-                    new com.mongodb.client.model.FindOneAndUpdateOptions().returnDocument(ReturnDocument.AFTER))
-                    .map(updated -> Response.ok(toJson(updated)).build());
+            return saveRepository(name, updated, repositories, false);
         });
     }
 
-    public Uni<Response> updatePlugin(String name, String pluginId, Document plugin, String dbName) {
-        Document content = new Document(plugin);
-        content.put(FIELD_PLUGIN_ID, pluginId);
-        ReactiveMongoCollection<Document> repos = getRepositories(dbName);
-        return repos.find(new Document(FIELD_REPOSITORY_NAME, name)).toUni().chain(repo -> {
-            if (repo == null) {
+    public Uni<Response> updatePlugin(String name, String pluginId, DontCodePluginModel plugin, String dbName) {
+        if (pluginId == null || pluginId.isBlank() || plugin == null) {
+            return Uni.createFrom().item(Response.status(Response.Status.BAD_REQUEST)
+                    .entity("Plugin id is required").build());
+        }
+        ReactiveMongoCollection<Document> repositories = getRepositories(dbName);
+        return repositories.find(byName(name)).toUni().chain(document -> {
+            if (document == null) {
                 return Uni.createFrom().item(Response.status(Response.Status.NOT_FOUND).build());
             }
-            List<Document> plugins = pluginsOf(repo);
-            int index = indexOfPlugin(plugins, pluginId);
-            if (index < 0) {
-                return Uni.createFrom().item(Response.status(Response.Status.NOT_FOUND).entity("Plugin not found: " + pluginId).build());
+            DontCodeRepositoryModel updated;
+            try {
+                updated = toModel(document).updatePlugin(pluginId, plugin);
+            } catch (IllegalArgumentException e) {
+                return Uni.createFrom().item(Response.status(Response.Status.NOT_FOUND)
+                        .entity(e.getMessage()).build());
             }
-            plugins.set(index, content);
-            Bson update = Updates.set(FIELD_PLUGINS, plugins);
-            return repos.findOneAndUpdate(new Document(FIELD_REPOSITORY_NAME, name), update,
-                    new com.mongodb.client.model.FindOneAndUpdateOptions().returnDocument(ReturnDocument.AFTER))
-                    .map(updated -> Response.ok(toJson(updated)).build());
+            return saveRepository(name, updated, repositories, false);
         });
     }
 
     public Uni<Response> removePlugin(String name, String pluginId, String dbName) {
-        ReactiveMongoCollection<Document> repos = getRepositories(dbName);
-        return repos.find(new Document(FIELD_REPOSITORY_NAME, name)).toUni().chain(repo -> {
-            if (repo == null) {
+        if (pluginId == null || pluginId.isBlank()) {
+            return Uni.createFrom().item(Response.status(Response.Status.BAD_REQUEST)
+                    .entity("Plugin id is required").build());
+        }
+        ReactiveMongoCollection<Document> repositories = getRepositories(dbName);
+        return repositories.find(byName(name)).toUni().chain(document -> {
+            if (document == null) {
                 return Uni.createFrom().item(Response.status(Response.Status.NOT_FOUND).build());
             }
-            List<Document> plugins = pluginsOf(repo);
-            int index = indexOfPlugin(plugins, pluginId);
-            if (index < 0) {
-                return Uni.createFrom().item(Response.status(Response.Status.NOT_FOUND).entity("Plugin not found: " + pluginId).build());
+            DontCodeRepositoryModel updated;
+            try {
+                updated = toModel(document).removePlugin(pluginId);
+            } catch (IllegalArgumentException e) {
+                return Uni.createFrom().item(Response.status(Response.Status.NOT_FOUND)
+                        .entity(e.getMessage()).build());
             }
-            plugins.remove(index);
-            Bson update = Updates.set(FIELD_PLUGINS, plugins);
-            return repos.findOneAndUpdate(new Document(FIELD_REPOSITORY_NAME, name), update,
-                    new com.mongodb.client.model.FindOneAndUpdateOptions().returnDocument(ReturnDocument.AFTER))
-                    .map(updated -> Response.ok(toJson(updated)).build());
+            return saveRepository(name, updated, repositories, false);
         });
     }
 
-    protected int indexOfPlugin(List<Document> plugins, String pluginId) {
-        for (int i = 0; i < plugins.size(); i++) {
-            if (pluginId.equals(pluginId(plugins.get(i)))) {
-                return i;
-            }
-        }
-        return -1;
+    protected Uni<Response> saveRepository(String name, DontCodeRepositoryModel config,
+                                           ReactiveMongoCollection<Document> repositories, boolean upsert) {
+        FindOneAndReplaceOptions options = new FindOneAndReplaceOptions()
+                .returnDocument(ReturnDocument.AFTER)
+                .upsert(upsert);
+        return repositories.findOneAndReplace(byName(name), toDocument(config), options)
+                .map(document -> {
+                    if (document == null) {
+                        return Response.status(Response.Status.NOT_FOUND).build();
+                    }
+                    return Response.ok(toModel(document)).build();
+                });
     }
 
-    protected String pluginId(Document plugin) {
-        Object id = plugin.get(FIELD_PLUGIN_ID);
-        return id != null ? String.valueOf(id) : null;
+    protected Document byName(String name) {
+        return new Document(FIELD_REPOSITORY_NAME, name);
+    }
+
+    protected DontCodeRepositoryModel toModel(Document document) {
+        Document copy = new Document(document);
+        Object id = copy.get(FIELD_ID);
+        if (id instanceof ObjectId objectId) {
+            copy.put(FIELD_ID, objectId.toHexString());
+        } else if (id != null) {
+            copy.put(FIELD_ID, String.valueOf(id));
+        }
+        return objectMapper.convertValue(toPlainValue(copy), DontCodeRepositoryModel.class);
     }
 
     @SuppressWarnings("unchecked")
-    protected List<Document> pluginsOf(Document repo) {
-        Object plugins = repo.get(FIELD_PLUGINS);
-        if (plugins instanceof List<?> list) {
-            List<Document> result = new ArrayList<>();
-            for (Object item : list) {
-                if (item instanceof Document doc) {
-                    result.add(new Document(doc));
-                } else if (item instanceof Map<?, ?> map) {
-                    result.add(new Document((Map<String, Object>) map));
-                }
-            }
-            return result;
-        }
-        return new ArrayList<>();
+    protected Map<String, Object> toPlainValue(Document document) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        document.forEach((key, value) -> values.put(key, toPlainValue(value)));
+        return values;
     }
 
-    protected void normalizePlugins(Document content) {
-        // Ensure plugins is a list of Documents (driver will handle, but keep ids stable)
-        Object plugins = content.get(FIELD_PLUGINS);
-        if (plugins instanceof List<?> list) {
-            List<Document> normalized = new ArrayList<>();
-            for (Object item : list) {
-                if (item instanceof Document doc) {
-                    normalized.add(doc);
-                } else if (item instanceof Map<?, ?> map) {
-                    normalized.add(new Document((Map<String, Object>) map));
-                }
-            }
-            content.put(FIELD_PLUGINS, normalized);
+    @SuppressWarnings("unchecked")
+    protected Object toPlainValue(Object value) {
+        if (value instanceof Document document) {
+            return toPlainValue(document);
         }
+        if (value instanceof Map<?, ?> map) {
+            Map<String, Object> values = new LinkedHashMap<>();
+            map.forEach((key, nested) -> values.put(String.valueOf(key), toPlainValue(nested)));
+            return values;
+        }
+        if (value instanceof List<?> list) {
+            return list.stream().map(this::toPlainValue).toList();
+        }
+        return value;
     }
 
-    protected Document toJson(Document document) {
-        changeIdToString(document);
-        // also normalize plugin subdocs? no need
+    @SuppressWarnings("unchecked")
+    protected Document toDocument(DontCodeRepositoryModel config) {
+        Map<String, Object> values = objectMapper.convertValue(config, Map.class);
+        Document document = new Document(values);
+        // Let MongoDB manage the identifier; the repository name is the stable key.
+        document.remove(FIELD_ID);
+        // $schema is JSON-schema metadata: MongoDB does not allow '$' field names.
+        document.remove(FIELD_SCHEMA);
         return document;
     }
 
-    protected void changeIdToString(Document body) {
-        Object id = body.get(FIELD_ID);
-        if (id instanceof ObjectId objectId) {
-            body.put(FIELD_ID, objectId.toHexString());
-        }
-    }
-
     protected ReactiveMongoCollection<Document> getRepositories(String dbName) {
-        return getDatabase(dbName).getCollection("repositories", Document.class);
+        return getDatabase(dbName).getCollection(DontCodeRepositoryModel.COLLECTION_NAME, Document.class);
     }
 
-    protected ReactiveMongoDatabase getDatabase (String dbName) {
-        if( dbName==null) dbName = projectDbName;
+    protected ReactiveMongoDatabase getDatabase(String dbName) {
+        if (dbName == null) dbName = projectDbName;
         return mongoClient.getDatabase(dbName);
     }
 }
