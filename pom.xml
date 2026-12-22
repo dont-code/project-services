@@ -130,6 +130,7 @@
           <systemPropertyVariables>
             <java.util.logging.manager>org.jboss.logmanager.LogManager</java.util.logging.manager>
             <maven.home>${maven.home}</maven.home>
+            <ai-app-manager-prompt-file>${project.basedir}/ai-app-manager.md</ai-app-manager-prompt-file>
           </systemPropertyVariables>
         </configuration>
       </plugin>
