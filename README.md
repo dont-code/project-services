@@ -22,6 +22,23 @@ Projects are versioned: each version is stored as its own document and all versi
 - `PUT /project/{projectName}` – create a new active version from the posted document; previous versions are kept but deactivated
 - `DELETE /project/{projectName}` – delete the project and all its versions
 
+## Repository configuration API
+
+Repository configurations (the same documents as `assets/config/*.json` in the host app) can also be stored in Mongo, one document per repository name. The shared Java beans are defined in `core/java` under `net.dontcode.core.repository`: `DontCodeRepositoryModel`, `DontCodePluginModel` and `DontCodePluginInfoModel`.
+
+- `GET /repository` – list repository configurations
+- `GET /repository/{repositoryName}` – get one repository configuration (`404` when absent)
+- `PUT /repository/{repositoryName}` – create or replace a repository configuration
+- `DELETE /repository/{repositoryName}` – delete a repository configuration
+
+Plugins of a repository can be managed independently:
+
+- `POST /repository/{repositoryName}/plugins` – add a plugin (`409` if its `id` already exists)
+- `PUT /repository/{repositoryName}/plugins/{pluginId}` – replace/update a plugin (`404` if absent)
+- `DELETE /repository/{repositoryName}/plugins/{pluginId}` – remove a plugin (`404` if absent)
+
+The same endpoints are also exposed under `/project/repository` so the host app can use the existing `/api/project` YunoHost proxy route. All endpoints accept the optional `DbName` header to select the Mongo database. The host application tries `GET /api/project/repository/{repositoryName}` first and falls back to its local `assets/config/{repositoryName}.json` file when the API returns `404` or is unavailable.
+
 ## How to build it ?
 This project is a standard maven project:
 
