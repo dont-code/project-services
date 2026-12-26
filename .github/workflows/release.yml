@@ -76,6 +76,17 @@ jobs:
         source: "target/project-services-runner.jar"
         target: "/var/www/${{env.app_id}}/services"
         strip_components: 1
+    - name: Deploy external AI system prompt
+      uses: appleboy/scp-action@master
+      with:
+        host: ${{vars.COLLINFR_DEPLOY_HOST}}
+        port: ${{secrets.COLLINFR_DEPLOY_PORT}}
+        username: ${{env.app_id}}
+        key: ${{ secrets.COLLINFR_DEPLOY_PRIVATE_KEY }}
+        passphrase: ${{ secrets.COLLINFR_DEPLOY_PASSPHRASE }}
+        source: "ai-app-manager.md"
+        target: "/var/www/${{env.app_id}}/services"
+        strip_components: 0
     - name: Install jar and restart service
       uses: appleboy/ssh-action@master
       with:
@@ -91,6 +102,12 @@ jobs:
           # produces a runnable "project-services-runner.jar", so rename in place.
           mv -f "$install_dir/services/project-services-runner.jar" \
                 "$install_dir/services/project-services.jar"
+          # Deploy the external prompt only when absent, so an administrator's
+          # replacement in $install_dir/ai-app-manager.md is preserved.
+          if [ ! -f "$install_dir/ai-app-manager.md" ] && [ -f "$install_dir/services/ai-app-manager.md" ]; then
+            mv "$install_dir/services/ai-app-manager.md" "$install_dir/ai-app-manager.md"
+          fi
+          rm -f "$install_dir/services/ai-app-manager.md"
           # Restarts every unit of this app (data + project); the script is
           # allowed through sudoers for "systemctl restart <app>-*".
           "$install_dir/restart-services.sh"

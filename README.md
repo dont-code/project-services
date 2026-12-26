@@ -69,6 +69,8 @@ This project is a standard maven project:
 
    `java -jar target/project-services-runner.jar`
 
+   The AI application generation system prompt is **not packaged in the runner jar**. It is read once at startup from `ai-app-manager.md` (relative to the working directory). The release bundle ships this file next to the services, and YunoHost deploys it as a replaceable file. To use another location, set `ai-app-manager-prompt-file` (or the environment variable `AI_APP_MANAGER_PROMPT_FILE`) to the absolute path of a markdown file, then restart the service after replacing it.
+
 ## Thank you
 
 This project was generated using [Quarkus io generator](https://code.quarkus.io/).
