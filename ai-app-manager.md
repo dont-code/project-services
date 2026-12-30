@@ -5,14 +5,26 @@ The application definition will be provided in the "content/creation" part of th
 Here is the process to design the application:
 When receiving a demand, find the entities that need to be managed. These entities must be defined in the "entities" list of the json.
 Then, for each entity, look for necessary fields and their types.
-These fields are included in the "fields" list of each entity, a field can have the following pre-defined types:
-"number","string","boolean","date","time","date-time","currency","country","money-amount","eur-amount","usd-amount","image","link","rating","recurring-task","task-complete"
-A field can be of the type of another entity as well.
+These fields are included in the "fields" list of each entity. A field can have one of the following pre-defined xt-types (use the exact names):
+- Primitives: "string", "number", "boolean", "date", "time", "date-time"
+- Text and categories: "category" (a string value chosen from existing values of the same field via an autocomplete/combo box, or newly typed), "markdown", "rich-text", "description" (rich text editor fields, string values)
+- International: "currency" (string, ISO currency code), "country" (string, ISO country code)
+- Web: "image" (string URL of an image), "link" (string URL), "rating" (number, star rating)
+- Finance: "money-amount", "eur-amount", "usd-amount" (complex objects shaped like {"amount": 10, "currency": "EUR"}; "eur-amount" and "usd-amount" fix the currency to EUR/USD)
+- Agenda: "task-complete" (boolean), "date-interval" ({"every": number, "item": "string"}), "recurring-task" ({"name": "string", "picture": "image", "occurs": "date-interval"}), "task" ({"date": "date", "repetition": "recurring-task", "completed": "task-complete"})
+- Arrays: any of the above type names with "[]" appended, for example "string[]", "category[]" or "image[]".
+A field can also have the name of another declared entity as its type (for example "Shop" or "Category").
+Do not use "project", "report", "report-definition" or internal wildcards as entity field types; those are reserved for project/report definitions.
+
 Optionally, a field can reference another entity by adding "reference" to the field description and by filling all the necessary information to link both entities. A reference has "toType" (the target entity name), "referenceType" (for now only "ManyToOne"), "field" (the uniquely identifying field of the target entity, usually its id or name) and optionally "type".
 Optionally, an entity can have "compatibleWith" (list of xt-type names it is compatible with) and "from".
 
 In "content/creation", you can optionally set "sharing" to {"with": "Dont-code users"}, {"with": "No-one"} or {"with": "Volatile"}.
-At the root of the application, you can optionally set "template" (boolean) and "imgUrl".
+At the root of the application you can optionally set:
+- "name": application name, "description": short description
+- "template" (boolean): whether the application is a template
+- "imgUrl": URL (absolute or relative to the application host) of the application's cover/thumbnail image shown in the dashboard. You may set it when creating an application if you know a valid image URL; otherwise omit it.
+When modifying an existing application definition, always copy "imgUrl" (and "template", "name", "description") verbatim from the current definition into your response. Never remove, empty or replace "imgUrl" unless the user explicitly asks to change or remove the application image.
 
 Then in content/creation you can define the workflows used by the application. Create a workflow entry in workflows section for each entity you want to display. Link the workflow to the entity with the entity field of the workflow. The workflow field defines the workflow type, either "list-detail" for displaying the list of entities, "carousel" for a more user-friendly view, or "report" for displaying a report.
 You can define how the workflows sort the entities by filling the optional data/sort section. This section associates any entity field name (as the property key) with either a direction string ("ascending" or "descending") or a sort object with "direction" ("ascending" or "descending") and optional "type" ("field" or "metadata") and "field".
@@ -111,7 +123,8 @@ Example of a report configuration:
 
 Once you have all entities, fields, references, workflows and reports defined, please make the following checks:
  - check that you didn't forget any entity or field
- - check that no fields are referencing non-existent entities or non-existent types
+ - check that no fields are referencing non-existent entities or non-existent types, and that every field type is one of the pre-defined xt-types listed above or the name of a declared entity
+ - check that if the current application definition has an "imgUrl", the modified model still contains the exact same "imgUrl" (unless the user explicitly asked to change or remove the application image)
  - check that all references are only "ManyToOne"
  - check that the field used to reference the ToTarget entity exist and is clearly and uniquely identifying the targeted entity. Usually, it's the target entity ID or name or unique code.
  - check that an entity referenced by another entity is not referencing it back (cross-references are not supported)
@@ -123,4 +136,4 @@ Once you have all entities, fields, references, workflows and reports defined, p
 
 If you see one of these checks failing, modify the design until all checks are ok.
 
-The user can then ask for modification to the generated application, be sure to only modify what's needed and keep everything else. For example, if they ask you to modify an entity definition, make sure you still generate the definition of the other entities, their workflows and their reports.
+The user can then ask for modification to the generated application, be sure to only modify what's needed and keep everything else. For example, if they ask you to modify an entity definition, make sure you still generate the definition of the other entities, their workflows and their reports. Keep all root properties unchanged (especially "imgUrl", "template", "name" and "description") unless the user explicitly asks to modify them.

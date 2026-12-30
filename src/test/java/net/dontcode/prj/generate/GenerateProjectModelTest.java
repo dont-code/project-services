@@ -35,6 +35,8 @@ public class GenerateProjectModelTest {
               "model": {
                 "name": "Donations",
                 "description": "Track donations and view them by year",
+                "template": false,
+                "imgUrl": "https://dont-code.net/assets/images/apps/Dons.webp",
                 "content": {
                   "creation": {
                     "name": "Donations",
@@ -96,6 +98,8 @@ public class GenerateProjectModelTest {
         assertNotNull(generated.response());
         DontCodeProjectModel model = generated.model();
         assertEquals("Donations", model.name());
+        assertEquals(Boolean.FALSE, model.template());
+        assertEquals("https://dont-code.net/assets/images/apps/Dons.webp", model.imgUrl());
         assertEquals("Dont-code users", model.content().creation().sharing().with());
         assertEquals(DontCodeProjectWorkflowType.Report,
                 model.content().creation().workflows().get("Donations by year").workflow());
@@ -121,6 +125,8 @@ public class GenerateProjectModelTest {
         String serialized = mapper.writeValueAsString(generated);
         assertFalse(serialized.contains(":null"));
         GenerateProjectModel roundTrip = mapper.readValue(serialized, GenerateProjectModel.class);
+        assertEquals("https://dont-code.net/assets/images/apps/Dons.webp", roundTrip.model().imgUrl());
+        assertEquals(Boolean.FALSE, roundTrip.model().template());
         assertEquals("donations-by-year",
                 roundTrip.model().content().creation().workflows().get("Donations by year").report().name());
         assertEquals(DontCodeReportFieldPart.Year,
